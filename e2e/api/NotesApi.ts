@@ -1,36 +1,55 @@
-import { APIRequestContext, expect } from '@playwright/test';
+import { APIRequestContext, APIResponse } from '@playwright/test';
 
-export type Note = { id: string; title: string; body: string };
+export type Note = { id: string; title: string; body: string; createdAt: string; updatedAt: string };
 
-/** Thin client for the Notes API, used for API tests and for test data setup. */
+/**
+ * Client for the Notes API. Raw methods return the response (for API tests);
+ * helper methods return parsed data (for test data setup).
+ */
 export class NotesApi {
   constructor(
     private readonly request: APIRequestContext,
     private readonly apiUrl: string,
-    private readonly token: string,
+    private readonly token: string | null,
   ) {}
 
-  private get headers() {
-    return { Authorization: `Bearer ${this.token}` };
+  private headers(): Record<string, string> {
+    return this.token ? { Authorization: `Bearer ${this.token}` } : {};
   }
 
-  async create(title: string, body: string): Promise<Note> {
-    const res = await this.request.post(`${this.apiUrl}/notes`, {
-      headers: this.headers,
-      data: { title, body },
-    });
-    expect(res.status()).toBe(201);
+  list(): Promise<APIResponse> {
+    return this.request.get(`${this.apiUrl}/notes`, { headers: this.headers() });
+  }
+
+  create(data: unknown): Promise<APIResponse> {
+    return this.request.post(`${this.apiUrl}/notes`, { headers: this.headers(), data });
+  }
+
+  update(id: string, data: unknown): Promise<APIResponse> {
+    return this.request.put(`${this.apiUrl}/notes/${id}`, { headers: this.headers(), data });
+  }
+
+  delete(id: string): Promise<APIResponse> {
+    return this.request.delete(`${this.apiUrl}/notes/${id}`, { headers: this.headers() });
+  }
+
+  // ---- helpers for test data ----
+
+  async createNote(title: string, body: string): Promise<Note> {
+    const res = await this.create({ title, body });
+    if (res.status() !== 201) throw new Error(`Create note failed: ${res.status()} ${await res.text()}`);
     return res.json();
   }
 
-  async list(): Promise<Note[]> {
-    const res = await this.request.get(`${this.apiUrl}/notes`, { headers: this.headers });
-    expect(res.ok()).toBeTruthy();
+  async listNotes(): Promise<Note[]> {
+    const res = await this.list();
+    if (!res.ok()) throw new Error(`List notes failed: ${res.status()}`);
     return res.json();
   }
 
-  async delete(id: string) {
-    const res = await this.request.delete(`${this.apiUrl}/notes/${id}`, { headers: this.headers });
-    expect([200, 204]).toContain(res.status());
+  /** Deletes every note whose title starts with the given prefix. */
+  async deleteByTitlePrefix(prefix: string) {
+    const notes = await this.listNotes();
+    await Promise.all(notes.filter((n) => n.title.startsWith(prefix)).map((n) => this.delete(n.id)));
   }
 }

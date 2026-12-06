@@ -1,50 +1,77 @@
 # Playwright Automation – Notes App on AWS
 
 End-to-end test automation framework built with **Playwright + TypeScript**, testing a serverless
-Notes web application hosted on **AWS**, with tests running in **AWS CodeBuild** on every push.
+**Notes** web application on **AWS**, with tests running in **AWS CodeBuild** on every push.
 
 ## Architecture
 
 ```
-[1] Developer pushes code ──► [2] GitHub repo
-                                   │ webhook
-                                   ▼
-[4] S3 report bucket ◄── [3] AWS CodeBuild runs Playwright
-                                   │
-                                   ▼
-        Notes App:  CloudFront → S3 (UI)   |   API Gateway → Lambda → DynamoDB   |   Cognito (login)
+[1] Push to GitHub ──► [2] AWS CodeBuild runs Playwright ──► [3] Report: CodeBuild Reports + S3
+                                     │
+                                     ▼
+   Notes App:  CloudFront → S3 (React UI)   ·   Cognito (sign in)   ·   API Gateway → Lambda → DynamoDB
 ```
 
 ## Repository structure
 
 | Folder | Purpose |
 |---|---|
-| `infra/` | Terraform – all AWS resources (S3, CloudFront, Cognito, API Gateway, Lambda, DynamoDB, CodeBuild) |
-| `app/frontend/` | Notes web UI (React + Vite, TypeScript) |
-| `app/backend/` | Notes API (AWS Lambda, TypeScript) |
-| `e2e/` | **Playwright test framework** (Page Object Model, fixtures, UI / API / visual / accessibility tests) |
-| `buildspecs/` | AWS CodeBuild pipelines – deploy and e2e tests |
-| `docs/` | Architecture and test strategy |
+| [`e2e/`](e2e) | **Playwright framework** – page objects, fixtures, UI / API / mocked / visual / accessibility tests |
+| [`app/frontend/`](app/frontend) | Notes web UI – React + Vite + TypeScript |
+| [`app/backend/`](app/backend) | Notes REST API – AWS Lambda (TypeScript) |
+| [`app/mock-server/`](app/mock-server) | Local stand-in for Cognito + API, to run everything without AWS |
+| [`infra/`](infra) | Terraform – all AWS resources, dev and stage |
+| [`buildspecs/`](buildspecs) | AWS CodeBuild pipelines (e2e tests, deploy) |
+| [`docs/`](docs) | Test strategy |
 
-## Framework highlights
+## Test coverage (27 tests)
 
-- Page Object Model with custom Playwright fixtures
-- Login once (Cognito) and reuse session via `storageState`
-- API tests and API-driven test data setup
-- Network mocking with `page.route()` for error scenarios
-- Cross-browser (Chromium, Firefox, WebKit), visual comparison, accessibility checks (axe)
-- Environment config for dev / stage
-- CI in AWS CodeBuild: HTML report to S3, JUnit results in CodeBuild Reports
+| Area | What is tested |
+|---|---|
+| Login | valid sign-in, wrong password, disabled button, protected route redirect, sign-out |
+| Notes UI | create, persist after reload, edit, delete, search, validation, cancel |
+| Notes UI – mocked API | API failure message, empty state, list rendering, expired session |
+| API | full CRUD, validation (400), not found (404), missing / invalid token (401) |
+| Visual | notes page and login page screenshots |
+| Accessibility | axe WCAG 2 A/AA checks on login and notes pages |
 
-## Run the tests locally
+## Framework design
 
+- **Page Object Model** (`e2e/pages`) with **custom fixtures** (`e2e/fixtures`) – tests ask for `notesPage`, `notesApi`, `existingNote`…
+- **Log in once** in a setup project and reuse the session (`storageState`) in every test
+- **API-driven test data**: data is created through the API before UI tests and **cleaned up automatically** afterwards
+- **Network mocking** with `page.route()` for error and edge cases
+- Unique test data per test → safe **parallel** runs
+- Settings from `.env` locally, from CodeBuild + **Secrets Manager** in CI
+- Retries, trace on first retry, screenshots and video on failure, HTML + JUnit reports
+
+## Run the tests
+
+### Option A – against AWS (dev)
+Deploy with [`infra/README.md`](infra/README.md), then:
 ```bash
 cd e2e
 npm install
 npx playwright install
-cp .env.example .env        # then fill in values
-npx playwright test
-npx playwright show-report
+npm run test:chromium        # or: npm test (all browsers), npm run test:smoke, npm run test:api
+npm run report
+```
+
+### Option B – fully local, no AWS needed
+```bash
+# terminal 1 – mock Cognito + API
+node app/mock-server/server.mjs
+
+# terminal 2 – the web app
+cd app/frontend
+npm install
+echo '{"region":"ap-south-1","userPoolClientId":"local","apiUrl":"http://localhost:4000","cognitoEndpoint":"http://localhost:4000/"}' > public/config.json
+npm run build && npx vite preview --port 4173
+
+# terminal 3 – the tests (use the "Local mode" values from e2e/.env.example in e2e/.env)
+cd e2e
+npm install && npx playwright install
+npm run test:chromium
 ```
 
 ## Test report

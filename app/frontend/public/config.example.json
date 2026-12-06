@@ -1,0 +1,5 @@
+{
+  "region": "ap-south-1",
+  "userPoolClientId": "REPLACE_WITH_terraform_output_user_pool_client_id",
+  "apiUrl": "https://REPLACE.execute-api.ap-south-1.amazonaws.com"
+}

@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
-import { env, AUTH_FILE } from './utils/env';
+import 'dotenv/config';
+import { AUTH_FILE } from './utils/env';
 
 const isCI = !!process.env.CI || !!process.env.CODEBUILD_BUILD_ID;
 
@@ -9,23 +10,29 @@ export default defineConfig({
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
   workers: isCI ? 2 : undefined,
+  timeout: 30_000,
+  expect: {
+    timeout: 10_000,
+    toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled' },
+  },
   reporter: [
     ['list'],
     ['html', { open: 'never' }],
     ['junit', { outputFile: 'results.xml' }],
   ],
   use: {
-    baseURL: env.baseUrl,
+    baseURL: process.env.BASE_URL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
   },
   projects: [
-    // Logs in once and saves the session for the other projects.
-    { name: 'setup', testMatch: /auth\.setup\.ts/ },
+    // Logs in once through the UI and saves the session for the browser projects.
+    { name: 'setup', testMatch: /auth\.setup\.ts/, use: { channel: process.env.PW_CHANNEL } },
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'], storageState: AUTH_FILE },
+      // PW_CHANNEL=chrome uses an installed Google Chrome instead of Playwright's Chromium.
+      use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL, storageState: AUTH_FILE },
       dependencies: ['setup'],
     },
     {

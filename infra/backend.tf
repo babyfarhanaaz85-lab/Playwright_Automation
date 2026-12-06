@@ -1,8 +1,5 @@
-# Terraform state is stored in S3. Create the bucket once by hand, then fill in the name.
+# Terraform state lives in S3. The bucket name is supplied per environment:
+#   terraform init -reconfigure -backend-config=envs/dev.backend.hcl
 terraform {
-  backend "s3" {
-    bucket = "CHANGE-ME-tfstate-bucket"
-    key    = "playwright-notes-app/terraform.tfstate"
-    region = "ap-south-1"
-  }
+  backend "s3" {}
 }

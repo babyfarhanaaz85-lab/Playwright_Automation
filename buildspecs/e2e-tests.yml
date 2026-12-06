@@ -1,16 +1,11 @@
-# CodeBuild project "e2e-tests" – set Buildspec name to: buildspecs/e2e-tests.yml
-# Image: Managed → Ubuntu → Standard (latest)
+# CodeBuild project "<name>-e2e-tests" (created by Terraform when enable_ci = true).
+# Image: aws/codebuild/standard:7.0 (Ubuntu). The project supplies these environment variables:
+#   TEST_ENV, BASE_URL, API_URL, COGNITO_CLIENT_ID, TEST_USER_SECRET_ID
 version: 0.2
 
 env:
   variables:
-    TEST_ENV: dev
-    APP_READY: "false"          # change to "true" once the Notes app is deployed
-    # BASE_URL: https://xxxx.cloudfront.net
-    # API_URL: https://xxxx.execute-api.ap-south-1.amazonaws.com
-  # secrets-manager:
-  #   TEST_USER_EMAIL: notes-app/test-user:email
-  #   TEST_USER_PASSWORD: notes-app/test-user:password
+    CI: "true"
 
 phases:
   install:
@@ -18,11 +13,22 @@ phases:
       nodejs: 22
     commands:
       - cd e2e
-      - npm install
+      - npm ci
       - npx playwright install --with-deps chromium
+
+  pre_build:
+    commands:
+      # Test user credentials come from Secrets Manager, never from the repo.
+      - SECRET=$(aws secretsmanager get-secret-value --secret-id "$TEST_USER_SECRET_ID" --query SecretString --output text)
+      - export TEST_USER_EMAIL=$(echo "$SECRET" | jq -r .email)
+      - export TEST_USER_PASSWORD=$(echo "$SECRET" | jq -r .password)
+      - export AWS_REGION=${AWS_REGION:-$AWS_DEFAULT_REGION}
+      - echo "Running tests against $BASE_URL ($TEST_ENV)"
+
   build:
     commands:
-      - npx playwright test --project=setup --project=chromium
+      # Screenshot tests (@visual) are excluded until Linux baseline images are committed.
+      - npx playwright test --project=setup --project=chromium --grep-invert @visual
 
 reports:
   playwright-tests:
