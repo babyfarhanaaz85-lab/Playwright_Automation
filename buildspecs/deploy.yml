@@ -1,0 +1,23 @@
+# CodeBuild project "deploy" – set Buildspec name to: buildspecs/deploy.yml
+# Runs Terraform, builds the frontend and uploads it to S3. Fill in once infra/ and app/ are built.
+version: 0.2
+
+env:
+  variables:
+    TF_ENV: dev
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - echo "Install Terraform here (download the zip from releases.hashicorp.com)"
+  build:
+    commands:
+      - cd infra
+      - terraform init
+      - terraform apply -auto-approve -var-file=envs/${TF_ENV}.tfvars
+      - cd ../app/frontend
+      # - npm ci && npm run build
+      # - aws s3 sync dist/ s3://<frontend-bucket> --delete
+      # - aws cloudfront create-invalidation --distribution-id <id> --paths "/*"
