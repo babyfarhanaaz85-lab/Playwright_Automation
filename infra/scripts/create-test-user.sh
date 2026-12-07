@@ -9,7 +9,7 @@ PASSWORD="${2:?password required (min 10 chars, upper, lower, number)}"
 
 POOL_ID="$(terraform output -raw user_pool_id)"
 SECRET_ID="$(terraform output -raw test_user_secret_id)"
-REGION="$(aws configure get region || echo ap-south-1)"
+REGION="${POOL_ID%%_*}"  # pool ids look like ap-south-1_XXXX
 
 echo "Creating user $EMAIL in pool $POOL_ID ..."
 aws cognito-idp admin-create-user \
