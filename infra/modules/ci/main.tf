@@ -111,6 +111,8 @@ resource "aws_codebuild_project" "e2e" {
     location        = var.github_repo_url
     buildspec       = "buildspecs/e2e-tests.yml"
     git_clone_depth = 1
+    # Show a pass/fail check on the GitHub commit and pull request.
+    report_build_status = true
   }
 
   environment {
@@ -157,7 +159,8 @@ resource "aws_codebuild_project" "e2e" {
   depends_on = [aws_codebuild_source_credential.github]
 }
 
-# Run the tests when test code changes (push or pull request).
+# Run the tests when test code changes: on pull requests, and on pushes to main.
+# Feature-branch pushes are left out so one commit in an open PR runs once, not twice.
 resource "aws_codebuild_webhook" "e2e" {
   project_name = aws_codebuild_project.e2e.name
   build_type   = "BUILD"
@@ -165,7 +168,22 @@ resource "aws_codebuild_webhook" "e2e" {
   filter_group {
     filter {
       type    = "EVENT"
-      pattern = "PUSH, PULL_REQUEST_CREATED, PULL_REQUEST_UPDATED"
+      pattern = "PULL_REQUEST_CREATED, PULL_REQUEST_UPDATED, PULL_REQUEST_REOPENED"
+    }
+    filter {
+      type    = "FILE_PATH"
+      pattern = "^(e2e|buildspecs)/.*"
+    }
+  }
+
+  filter_group {
+    filter {
+      type    = "EVENT"
+      pattern = "PUSH"
+    }
+    filter {
+      type    = "HEAD_REF"
+      pattern = "^refs/heads/main$"
     }
     filter {
       type    = "FILE_PATH"
